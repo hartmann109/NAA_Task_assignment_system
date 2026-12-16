@@ -59,14 +59,15 @@
 <body>
 
   <div class="container-fluid" style="max-width: 1400px;">
-    <div class="d-flex justify-content-between align-items-end mb-4">
-       <div class="flex-grow-1 text-center">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+       <div class="flex-grow-1 text-center" style="min-width: 240px;">
          <img src="https://hartmann109.github.io/NAA_Task_assignment_system/systemlogo.png" 
               alt="檔案素養教育－工作配置系統" 
               style="max-width: 100%; height: auto; max-height: 120px;">
        </div>
-       <div>
+       <div class="d-flex flex-wrap gap-2 justify-content-end">
          <button class="btn btn-outline-success shadow-sm me-2" onclick="openCalendarModal()">📅 日曆顯示預約清單</button>
+         <button id="toggleOneHour" type="button" class="btn btn-outline-info shadow-sm me-2" aria-pressed="false" onclick="toggleOneHourOrders()">顯示1小時方案</button>
          <button class="btn btn-outline-primary shadow-sm me-2" onclick="syncOrders()">🔄 同步最新預約</button>
          <button class="btn btn-outline-secondary shadow-sm" onclick="openManagementModal()">⚙️ 管理設定</button>
        </div>
@@ -294,6 +295,25 @@
   </div>
 
   <script>
+    // 2026.12.16 V1.0：一般到館與一小時專屬頁面使用同一套預約資料。
+    const SCHOOLTRIP_MODE = false;
+    let showOneHourOrders = false;
+    function visibleOrders() {
+      return window.allOrders.filter(o => SCHOOLTRIP_MODE ? o.isOneHour === true : (showOneHourOrders || o.isOneHour !== true));
+    }
+    function toggleOneHourOrders() {
+      if (SCHOOLTRIP_MODE) return;
+      showOneHourOrders = !showOneHourOrders;
+      const btn = document.getElementById('toggleOneHour');
+      btn.textContent = showOneHourOrders ? '隱藏1小時方案' : '顯示1小時方案';
+      btn.setAttribute('aria-pressed', String(showOneHourOrders));
+      // 保留仍可見的選取案件與尚未儲存的表單；隱藏時清除案件選取。
+      const id = document.getElementById('orderSelect').value;
+      filterOrdersByYear(true);
+      const select = document.getElementById('orderSelect');
+      if (id && Array.from(select.options).some(o => o.value === id)) select.value = id;
+      else document.getElementById('mainContent').classList.add('hidden');
+    }
     window.allOrders = [];
     window.staffOptions = {};
     window.lecturerSchedule = []; 
@@ -321,7 +341,7 @@
       yearSelect.innerHTML = '<option value="" disabled selected>請選擇年度</option>';
       years.forEach(y => { yearSelect.innerHTML += `<option value="${y}">${y} 年</option>`; });
       const currentYear = data.serverYear || new Date().getFullYear().toString();
-      if (years.includes(currentYear)) { yearSelect.value = currentYear; filterOrdersByYear(); }
+      if (years.length) { yearSelect.value = years.includes(currentYear) ? currentYear : years[0]; filterOrdersByYear(); }
       
       updateStats(data.stats);
       renderLecturerScheduleSidebar(); 
@@ -362,7 +382,7 @@
         didOpen: () => {
           const calendarEl = document.getElementById('calendar-container');
           
-          const events = window.allOrders.filter(o => !o.isCancelled && o.isoDate).map(o => {
+          const events = visibleOrders().filter(o => !o.isCancelled && o.isoDate).map(o => {
             const period = parseCalendarPeriod(o.time);
             const baseEvent = {
               textColor: '#fff',
@@ -452,13 +472,13 @@
        }).toggleLecturerScheduleAPI(name, isScheduled);
     }
 
-    function filterOrdersByYear() {
+    function filterOrdersByYear(keepDetails = false) {
       const selectedYear = document.getElementById('yearSelect').value;
       const orderSelect = document.getElementById('orderSelect');
       orderSelect.innerHTML = '<option value="" disabled selected>請選擇申請單號</option>';
       orderSelect.disabled = false;
-      document.getElementById('mainContent').classList.add('hidden');
-      const filteredOrders = window.allOrders.filter(o => o.year === selectedYear);
+      if (!keepDetails) document.getElementById('mainContent').classList.add('hidden');
+      const filteredOrders = visibleOrders().filter(o => o.year === selectedYear);
       filteredOrders.forEach(o => {
         const option = document.createElement('option');
         option.value = o.id;
@@ -472,9 +492,11 @@
 
     function loadOrderData() {
       const orderId = document.getElementById('orderSelect').value;
-      if(!orderId) return;
+      if(!orderId || !visibleOrders().some(o => o.id === orderId)) return;
       showLoading('讀取資料中...');
-      google.script.run.withSuccessHandler(renderData).getOrderDataAPI(orderId);
+      google.script.run.withSuccessHandler(data => {
+        if (document.getElementById('orderSelect').value === orderId && visibleOrders().some(o => o.id === orderId)) renderData(data);
+      }).withFailureHandler(err => showError('讀取失敗', err.message)).getOrderDataAPI(orderId);
     }
 
     function renderData(data) {
@@ -502,11 +524,12 @@
       
       document.getElementById('info_ageGroup').value = data.applicant.ageGroup || "無";
 
+      window.loadedSchooltripAge = data.applicant.isOneHour === true ? Object.assign({hasSaved:false, status:'default'}, data.work.scheduleAgeState || {}, {orderId:document.getElementById('orderSelect').value, age:data.work.scheduleAgeState?.age || (["中高年級", "中、高年級"].includes(data.work.ageLevelConfig) ? "中高年級" : "低年級")}) : null;
       const plan = data.applicant.plan || "";
       const containerAgeLevel = document.getElementById('container_ageLevel');
-      if (plan === "1小時方案" || plan.indexOf("1小時方案") !== -1) {
+      if (data.applicant.isOneHour === true) {
           containerAgeLevel.style.display = 'block';
-          document.getElementById('config_ageLevel').value = data.work.ageLevelConfig || "低年級";
+          document.getElementById('config_ageLevel').value = window.loadedSchooltripAge.age;
       } else {
           containerAgeLevel.style.display = 'none';
       }
@@ -561,27 +584,72 @@
        google.script.run.withSuccessHandler(data => {
          window.allOrders = data.orders;
          const currentVal = document.getElementById('orderSelect').value;
-         filterOrdersByYear();
+         filterOrdersByYear(true);
          document.getElementById('orderSelect').value = currentVal;
+         if (!document.getElementById('orderSelect').value) document.getElementById('mainContent').classList.add('hidden');
        }).getInitialDataAPI();
     }
 
-    function saveData() {
+    // V1.0.4：年齡層尚未儲存時，阻止開啟／寄送舊設定的程序表。
+    function schooltripAgeReady(orderId) {
+      if (!window.allOrders.some(o => o.id === orderId && o.isOneHour)) return true;
+      if (!window.loadedSchooltripAge || window.loadedSchooltripAge.orderId !== orderId || document.getElementById('config_ageLevel').value !== window.loadedSchooltripAge.age) {
+        Swal.fire('請先儲存工作配置', '年齡層配置尚未儲存，請先儲存後再開啟行程編輯器或寄送工作通知。', 'warning');
+        return false;
+      }
+      return true;
+    }
+
+    async function confirmSchooltripAgeChange(formData) {
+      if (formData.ageLevelConfig === undefined) return true;
+      const loaded = window.loadedSchooltripAge;
+      if (!loaded || loaded.orderId !== formData.orderId) {
+        Swal.fire('請重新載入案件', '無法確認目前年齡層設定。', 'warning'); return false;
+      }
+      // 編輯器可能在另一個視窗儲存過 AB；每次儲存前重新取得狀態。
+      let state;
+      try {
+        state = await new Promise((resolve,reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getSchooltripScheduleStateAPI(formData.orderId));
+      } catch (err) { showError('無法確認程序表狀態', err.message || String(err)); return false; }
+      if (document.getElementById('orderSelect').value !== formData.orderId) return false;
+      if (!state || state.age !== loaded.age) { Swal.fire('請重新載入案件','年齡層設定可能已由其他視窗變更。','warning'); return false; }
+      window.loadedSchooltripAge = Object.assign({}, state, {orderId:formData.orderId});
+      formData.expectedAge = state.age;
+      if (state.hasSaved && (state.age !== formData.ageLevelConfig || ['unknown','mismatch','invalid'].includes(state.status))) {
+        const result = await Swal.fire({
+          title: '確認更新程序表',
+          text: '此案件已有儲存的程序表。' + (state.age !== formData.ageLevelConfig ? '年齡層：' + state.age + ' → ' + formData.ageLevelConfig + '。' : '既有行程的年齡層尚未確認或不一致。') + '重新產生將清除原客製化行程；保留則表示您已確認舊行程適用目前年齡層。',
+          icon:'warning', showCancelButton:true, showDenyButton:state.status !== 'invalid',
+          confirmButtonText:'依新年齡層重新產生', denyButtonText:'保留並確認客製化行程', cancelButtonText:'取消儲存',
+          allowOutsideClick:false
+        });
+        if (result.isConfirmed) formData.scheduleAgeAction = 'reset';
+        else if (result.isDenied) formData.scheduleAgeAction = 'keep';
+        else return false;
+      }
+      return document.getElementById('orderSelect').value === formData.orderId;
+    }
+
+    async function saveData() {
       const orderId = document.getElementById('orderSelect').value;
+      if (!orderId || !visibleOrders().some(o => o.id === orderId)) return;
       const formData = {
         orderId: orderId,
         lecturers: [document.getElementById('lecturer_0').value, document.getElementById('lecturer_1').value, document.getElementById('lecturer_2').value],
         guides: [document.getElementById('guide_0').value, document.getElementById('guide_1').value, document.getElementById('guide_2').value],
         facilitators: [document.getElementById('facilitator_0').value, document.getElementById('facilitator_1').value, document.getElementById('facilitator_2').value],
         promo: document.getElementById('promo_item').value,
-        ageLevelConfig: document.getElementById('config_ageLevel').value,
+        ageLevelConfig: window.allOrders.some(o => o.id === orderId && o.isOneHour) ? document.getElementById('config_ageLevel').value : undefined,
         checked: document.getElementById('check_status').checked,
         note: document.getElementById('extra_note').value
       };
+      if (formData.ageLevelConfig === undefined) delete formData.ageLevelConfig;
+      if (!(await confirmSchooltripAgeChange(formData))) return;
       showLoading('正在儲存配置...');
       google.script.run.withSuccessHandler(function(res){
         Swal.fire({icon: 'success', title: res.message, text: '統計數據已同步更新', timer: 1500, showConfirmButton: false});
         if (res.newStats) updateStats(res.newStats);
+        if (res.scheduleAgeState && document.getElementById('orderSelect').value === orderId) window.loadedSchooltripAge = Object.assign({}, res.scheduleAgeState, {orderId});
       }).withFailureHandler(function(err){ showError('儲存失敗', err.message); }).saveOrderDataAPI(formData);
     }
 
@@ -612,6 +680,10 @@
 
     function runAction(actionName) {
       const orderId = document.getElementById('orderSelect').value;
+      if (!orderId || !visibleOrders().some(o => o.id === orderId)) return;
+      const isOneHour = window.allOrders.some(o => o.id === orderId && o.isOneHour);
+      if (actionName === 'sendPDF' && !schooltripAgeReady(orderId)) return;
+      const expectedAge = isOneHour && actionName === 'sendPDF' ? window.loadedSchooltripAge.age : null;
       const isTestMode = document.getElementById('testModeSwitch').checked; 
       let actionTitle = '', actionText = '';
       
@@ -624,7 +696,7 @@
         actionTitle = '加入行事曆？'; actionText = '將寫入 Google Calendar。'; 
       }
       else if(actionName === 'sendPDF') { 
-        actionTitle = '寄送工作通知？'; actionText = '生成標準版 PDF（含客製化行程表）並自動寄送副本。' + testMsg; 
+        actionTitle = '寄送工作通知？'; actionText = (isOneHour ? '僅生成參訪程序表 PDF（含客製化行程）並自動寄送副本。' : '生成標準版 PDF（含客製化行程表）並自動寄送副本。') + testMsg; 
       }
 
       Swal.fire({
@@ -634,7 +706,7 @@
           showLoading('處理中...');
           google.script.run.withSuccessHandler(res => Swal.fire('完成', res, 'success'))
             .withFailureHandler(err => showError('錯誤', err.message))
-            .runBackendActionAPI(actionName, orderId, isTestMode);
+            .runBackendActionAPI(actionName, orderId, isTestMode, expectedAge);
         }
       });
     }
@@ -642,11 +714,12 @@
     function openScheduleEditor() {
        const orderId = document.getElementById('orderSelect').value;
        if (!orderId) { Swal.fire('提示', '請先選擇申請單號', 'warning'); return; }
+       if (!schooltripAgeReady(orderId)) return;
        
        showLoading('開啟編輯器...');
        google.script.run.withSuccessHandler(url => {
           Swal.close();
-          const fullUrl = url + "?page=schedule&orderId=" + orderId;
+          const fullUrl = url + "?page=schedule&orderId=" + encodeURIComponent(orderId);
           window.open(fullUrl, "_blank", "width=1200,height=800");
        }).getScriptUrl();
     }

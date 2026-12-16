@@ -1,0 +1,10 @@
+PASS HTML JavaScript syntax and unique DOM IDs: index.html
+PASS HTML JavaScript syntax and unique DOM IDs: index_school.html
+PASS HTML JavaScript syntax and unique DOM IDs: index_schooltrip.html
+PASS HTML JavaScript syntax and unique DOM IDs: index_view.html
+PASS HTML JavaScript syntax and unique DOM IDs: schedule.html
+PASS concatenated GAS syntax (4 files)
+PASS appsscript.json
+PASS exact changed code files: WebApp.gs, index.html, index_schooltrip.html, schedule.html, schooltrip_app.gs
+PASS V1.0.3 toolbar / sidebar and original GitHub Pages logo preserved
+PASS regression results: 34/34 backend, 35/35 browser

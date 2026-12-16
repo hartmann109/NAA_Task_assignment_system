@@ -1,0 +1,6 @@
+PASS exact GitHub Pages PNG URL used in img src
+PASS GitHub main PNG signature and dimensions (556 × 92) verified through GitHub connector; blob f94ffabb5e780f813cf0e55ae7c68fe99cc615b9
+PASS HTML difference restricted to image src
+PASS all other HTML, GS and manifest byte-identical to V1.0.1
+PASS user original WebP retained unchanged as backup
+NOT VERIFIED live GitHub Pages HTTP response: DNS and web retrieval unavailable

@@ -1,0 +1,35 @@
+PASS plan identification including fullwidth and whitespace
+PASS default 9:00-12:00 低年級
+PASS default 9:00-12:00 中高年級
+PASS default 09:00-12:00 低年級
+PASS default 09:00-12:00 中高年級
+PASS default 14:00-17:00 低年級
+PASS default 14:00-17:00 中高年級
+PASS default 14：00－17：00 低年級
+PASS default 14：00－17：00 中高年級
+PASS invalid time is rejected rather than invented
+PASS legacy 2h and 3h preserve lecture and duration structure
+PASS initial API includes plan on active and cancelled orders
+PASS read order keeps applicant note, age and historical lecturer
+PASS saved legacy schedule is read without rewriting AB
+PASS unknown legacy schedule requires explicit choice, no partial write
+PASS saving one-hour with explicit keep preserves C:E and custom content; marks AD age
+PASS changed age cannot be overwritten by stale homepage or editor
+PASS fresh state API reflects editor saved schedule without modifying A4
+PASS explicit reset on age change generates lower template; reverse generates upper
+PASS old low template against upper AD is detected; no write and PDF blocked
+PASS editor must explicitly confirm legacy mismatch before saving; keep content
+PASS invalid JSON remains untouched and cannot be silently kept or mailed
+PASS valid custom new save uses metadata; matching grade save preserves AB
+PASS old upper template matches upper AD; [] and empty AB are defaults
+PASS normal two-hour save still updates lecturers; AD untouched
+PASS explicit reset regenerates current template
+PASS cancellation can be restored; plan classification preserved
+PASS one-hour acceptance real branch routes only to applicant, expected subject/body
+PASS one-hour acceptance test mode only test address
+PASS one-hour PDF only procedure, correct subject and CC roles
+PASS PDF rejects stale expected age
+PASS one-hour PDF test mode one attachment, no CC
+PASS old web actions dispatch to original handlers and calendar unchanged
+PASS routes preserve index, view, school and new schooltrip
+34/34 passed

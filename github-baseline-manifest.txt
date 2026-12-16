@@ -1,0 +1,26 @@
+GitHub: https://github.com/hartmann109/NAA_Task_assignment_system
+Branch: main
+Baseline tree SHA: ef7bf2a70951ed06bd1a7a67379d287478e5af71
+
+Existing text files: locally verified Git blob SHA before modification.
+README.md 33c892bacfc8d35c534ae9046d400cc6d327797d
+WebApp.gs b12e6de215e979a56d6d886f0d8e2a8d8c26dcf6
+appsscript.json cd2aeec01ee20bfc8ec702a0da14dbb3a05edb51
+index.html 43bc5de402bcafa76f855baa5d108a2bfdac9add
+index_school.html 52d85acd18167f7c39ba8dc8c99f9526976dc747
+index_view.html 862af8e268190e5585f9184d49b8b762bae2f602
+schedule.html cbac6f78de4ebd0336776b2bf2c0b66fe38cde73
+school_app.gs a70ee79505a8bea59c20b5c2d8d51276f5c2eae3
+程式碼.gs 832a0585a8d559601f8ff6a14d4f3db1dc172bad
+
+Existing non-code binary files: unchanged in repository, NOT copied into this delivery due to binary download limitation. Refer to the existing GitHub repository.
+systemlogo.png 4248f151a36f66acd4f08f4d79784113898ba619
+systemlogo.psd 0cba25a35e4d08a8a8b18553f0aa0d49aebb392b
+systemlogo_report.png 1b06e36aefe683b47617a2076192bf637b0b1bdb
+systemlogo_school.png 7f1e61af7b5d59f51aa0af60f99527857a358087
+systemlogo_school.psd 5682d41e61b6f08d9218f0cae13a330efb521d31
+檔案素養教育工作配置系統.jpg f5ae7aed77c0b0a0777660d78587e1555bcae75a
+檔案素養教育工作配置系統.pdf 2897857dc655f1d3e241fef049032f968accc21f
+螢幕擷取畫面 2026-01-26 144804.png 16758aab16ddd767d79231015f51d9874ea878e1
+螢幕擷取畫面 2026-01-26 144923.png 4470cc4b41faa2bb4999ca5ee4bb063a91e5c3a9
+螢幕擷取畫面 2026-01-26 144943.png 34b43be9ef1c589106a7a4b8edf2000fb20ee996

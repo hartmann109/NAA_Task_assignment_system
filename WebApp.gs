@@ -1,14 +1,20 @@
 // ===== 1. 網頁入口與路由 =====
 function doGet(e) {
   const page = e.parameter.page;
-  if (page === 'view') {
+  if (page === 'schooltrip') {
+    return HtmlService.createTemplateFromFile('index_schooltrip')
+        .evaluate().setTitle('檔案素養教育（到館一小時方案）工作配置系統')
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  } else if (page === 'view') {
     return HtmlService.createTemplateFromFile('index_view')
         .evaluate().setTitle('檔案素養教育工作配置系統 (檢視模式)')
         .addMetaTag('viewport', 'width=device-width, initial-scale=1')
         .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   } else if (page === 'schedule') {
-    return HtmlService.createTemplateFromFile('schedule')
-        .evaluate().setTitle('參訪行程表編輯器')
+    const template = HtmlService.createTemplateFromFile('schedule');
+    template.requestedOrderId = String(e.parameter.orderId || '');
+    return template.evaluate().setTitle('參訪行程表編輯器')
         .addMetaTag('viewport', 'width=device-width, initial-scale=1')
         .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   } else if (page === 'school') {
@@ -63,9 +69,9 @@ function getInitialDataAPI() {
   const targetSheet = CACHE.targetSheet;
   const lastRow = targetSheet.getLastRow();
   
-  const orderIds = targetSheet.getRange(2, 1, lastRow - 1, 1).getValues().flat();
-  const cancelStatuses = targetSheet.getRange(2, 2, lastRow - 1, 1).getValues().flat(); 
-  const checkedStatuses = targetSheet.getRange(2, 13, lastRow - 1, 1).getValues().flat();
+  const orderIds = lastRow > 1 ? targetSheet.getRange(2, 1, lastRow - 1, 1).getValues().flat() : [];
+  const cancelStatuses = lastRow > 1 ? targetSheet.getRange(2, 2, lastRow - 1, 1).getValues().flat() : [];
+  const checkedStatuses = lastRow > 1 ? targetSheet.getRange(2, 13, lastRow - 1, 1).getValues().flat() : [];
   
   const orders = [];
   const today = new Date();
@@ -85,8 +91,10 @@ function getInitialDataAPI() {
     let timeStr = "";
     let isoDate = "";
 
+    // 即使已取消，也須保留方案資料，才能在正確頁面查詢、復原。
+    const sourceRow = getSourceDataByKey(id);
+    const plan = sourceRow ? String(sourceRow[14] || '') : '';
     if (!isCancelled) {
-      const sourceRow = getSourceDataByKey(id); 
       if (sourceRow) {
         const visitDate = sourceRow[15]; 
         const isChecked = checkedStatuses[index] === true;
@@ -115,7 +123,9 @@ function getInitialDataAPI() {
       isCancelled: isCancelled,
       unit: unitStr,
       time: timeStr,
-      isoDate: isoDate
+      isoDate: isoDate,
+      plan: plan,
+      isOneHour: isOneHourPlan_(plan)
     });
   });
 
@@ -174,6 +184,7 @@ function getOrderDataAPI(orderId) {
         note: sourceRow ? sourceRow[25] : "",
         applyTime: sourceRow ? formatDate(sourceRow[26]) : "",
         plan: sourceRow ? sourceRow[14] : "",
+        isOneHour: sourceRow ? isOneHourPlan_(sourceRow[14]) : false,
         // 新增：提取 AC 欄 (index 28) 作為來賓年齡層
         ageGroup: sourceRow ? (sourceRow[28] || "無") : "無"
       },
@@ -185,12 +196,24 @@ function getOrderDataAPI(orderId) {
         checked: workData[10] === true,
         note: workData[11],
         // 新增：讀取 AD 欄的 1小時方案年齡層配置
-        ageLevelConfig: CACHE.targetSheet.getRange(row, 30).getValue()
+        ageLevelConfig: CACHE.targetSheet.getRange(row, 30).getValue(),
+        scheduleAgeState: sourceRow && isOneHourPlan_(sourceRow[14]) ? schooltripScheduleState_(inspectSchooltripSchedule_(CACHE.targetSheet.getRange(row, 28).getValue(), CACHE.targetSheet.getRange(row, 30).getValue())) : null
       }
     };
   } catch (e) {
     return { error: "讀取錯誤：" + e.message };
   }
+}
+
+// V1.0.4：取得最新年齡與程序狀態，不改動主工作表 A4。
+function getSchooltripScheduleStateAPI(orderId) {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  if (!CACHE.targetSheet) CACHE.targetSheet = spreadsheet.getSheetByName(CONFIG.targetSheetName);
+  const sourceRow = getSourceDataByKey(orderId);
+  if (!sourceRow || !isOneHourPlan_(sourceRow[14])) throw new Error('找不到一小時方案案件');
+  const row = findMatchingRow(orderId);
+  if (row === -1) throw new Error('找不到單號');
+  return schooltripScheduleState_(inspectSchooltripSchedule_(CACHE.targetSheet.getRange(row, 28).getValue(), CACHE.targetSheet.getRange(row, 30).getValue()));
 }
 
 // ===== 4. 行程編輯器專用 API (Schedule Editor) =====
@@ -216,24 +239,32 @@ function getScheduleEditorDataAPI(orderId) {
     const leaderName = sourceRow ? (sourceRow[19] || "") + (sourceRow[20] ? " " + sourceRow[20] : "") : "";
     
     // 讀取 AD 欄的配置
-    const ageLevelConfig = CACHE.targetSheet.getRange(row, 30).getValue();
+    const rawAgeConfig = CACHE.targetSheet.getRange(row, 30).getValue();
     const rawPlan = sourceRow ? sourceRow[14] : "";
+    const ageLevelConfig = isOneHourPlan_(rawPlan) ? normalizeSchooltripAge_(rawAgeConfig) : rawAgeConfig;
     let displayPlan = rawPlan;
-    if (rawPlan === "1小時方案") {
-        displayPlan = rawPlan + "／" + (ageLevelConfig || "低年級");
+    if (isOneHourPlan_(rawPlan)) {
+        displayPlan = rawPlan + "／" + schooltripAgeLabel_(ageLevelConfig);
     }
 
+    if (isOneHourPlan_(rawPlan)) staff.lecturers = [];
     const basicInfo = {
       unit: sourceRow ? sourceRow[17] : "",
       applicantName: leaderName, 
       date: sourceRow ? formatDate(sourceRow[15]) : "",
       time: sourceRow ? sourceRow[16] : "", 
       count: sourceRow ? sourceRow[21] : "",
-      plan: displayPlan 
+      plan: displayPlan,
+      isOneHour: isOneHourPlan_(rawPlan),
+      ageLevelConfig: ageLevelConfig || "低年級"
     };
 
     let scheduleData = [];
-    if (savedScheduleJson && typeof savedScheduleJson === 'string' && savedScheduleJson.length > 5) {
+    if (basicInfo.isOneHour) {
+      const state = inspectSchooltripSchedule_(savedScheduleJson, ageLevelConfig);
+      basicInfo.scheduleAgeState = schooltripScheduleState_(state);
+      scheduleData = state.rows || generateDefaultSchedule(basicInfo, staff, rawPlan, ageLevelConfig);
+    } else if (savedScheduleJson && typeof savedScheduleJson === 'string' && savedScheduleJson.length > 5) {
       try {
         scheduleData = JSON.parse(savedScheduleJson);
       } catch (e) {
@@ -244,6 +275,10 @@ function getScheduleEditorDataAPI(orderId) {
       scheduleData = generateDefaultSchedule(basicInfo, staff, rawPlan, ageLevelConfig);
     }
 
+    if (basicInfo.isOneHour) {
+      if (!Array.isArray(scheduleData)) throw new Error("行程資料不是陣列，請先備份 AB 欄再修正");
+      basicInfo.scheduleNote = scheduleData.some(item => String(item.content || "").includes("學習單闖關約60分鐘")) ? "" : schooltripNote_(ageLevelConfig);
+    }
     return {
       success: true,
       info: basicInfo,
@@ -256,7 +291,8 @@ function getScheduleEditorDataAPI(orderId) {
   }
 }
 
-function saveScheduleEditorDataAPI(orderId, scheduleData) {
+function saveScheduleEditorDataAPI(orderId, scheduleData, expectedAge, reviewConfirmed) {
+  let lock = null;
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
     if (!CACHE.targetSheet) CACHE.targetSheet = spreadsheet.getSheetByName(CONFIG.targetSheetName);
@@ -264,13 +300,28 @@ function saveScheduleEditorDataAPI(orderId, scheduleData) {
     const row = findMatchingRow(orderId);
     if (row === -1) throw new Error("找不到單號");
 
-    const jsonString = JSON.stringify(scheduleData);
-    CACHE.targetSheet.getRange(row, 28).setValue(jsonString);
+    if (!Array.isArray(scheduleData)) throw new Error("行程資料必須為陣列");
+    const sourceRow = getSourceDataByKey(orderId);
+    if (!sourceRow) throw new Error("找不到單號");
+    if (isOneHourPlan_(sourceRow[14])) {
+      lock = LockService.getScriptLock(); lock.waitLock(30000);
+      const currentRow = findMatchingRow(orderId);
+      if (currentRow === -1) throw new Error("找不到單號");
+      const age = normalizeSchooltripAge_(CACHE.targetSheet.getRange(currentRow, 30).getValue());
+      if (expectedAge === undefined || normalizeSchooltripAge_(expectedAge) !== age) throw new Error("年齡層已變更或編輯器為舊版，請重新開啟行程編輯器後再儲存。");
+      const state = inspectSchooltripSchedule_(CACHE.targetSheet.getRange(currentRow, 28).getValue(), age);
+      if (schooltripNeedsReview_(state) && reviewConfirmed !== true) throw new Error("既有程序表尚未確認，請重新開啟編輯器並確認。");
+      if (scheduleData.some(r => !r || typeof r !== 'object' || Array.isArray(r))) throw new Error("行程列格式錯誤");
+      CACHE.targetSheet.getRange(currentRow, 28).setValue(JSON.stringify(markSchooltripScheduleAge_(scheduleData, age)));
+      SpreadsheetApp.flush();
+    } else {
+      CACHE.targetSheet.getRange(row, 28).setValue(JSON.stringify(scheduleData));
+    }
 
     return { success: true, message: "行程表已儲存" };
   } catch (e) {
     return { success: false, error: e.message };
-  }
+  } finally { if (lock) lock.releaseLock(); }
 }
 
 function generateDefaultSchedule(info, staff, rawPlan, ageLevelConfig) {
@@ -285,31 +336,8 @@ function generateDefaultSchedule(info, staff, rawPlan, ageLevelConfig) {
   let items = [];
   let currentBasis = new Date();
 
-  // === 1小時方案邏輯 ===
-  if (plan === "1小時方案") {
-    currentBasis.setHours(isMorning ? 10 : 13, 50, 0);
-
-    if (!ageLevelConfig || ageLevelConfig === "低年級") {
-      items.push({ startTime: formatHM(currentBasis), duration: 10, content: "1樓檔案教室集合、影片欣賞", staff: txtFacilitator, location: "1樓檔案教室" });
-      currentBasis.setMinutes(currentBasis.getMinutes() + 10);
-      items.push({ startTime: formatHM(currentBasis), duration: 30, content: "展廳介紹（檔案大廳、檔案FUN體驗、阿凱將小屋）", staff: txtGuide, location: "2樓展廳" });
-      currentBasis.setMinutes(currentBasis.getMinutes() + 30);
-      items.push({ startTime: formatHM(currentBasis), duration: 10, content: "學習單闖關", staff: "", location: "2樓展廳" });
-      currentBasis.setMinutes(currentBasis.getMinutes() + 10);
-      items.push({ startTime: formatHM(currentBasis), duration: 10, content: "回檔案教室完成學習單、合影\n*含學習單闖關約60分鐘", staff: txtFacilitator, location: "1樓檔案教室" });
-    } else { // 中高年級
-      items.push({ startTime: formatHM(currentBasis), duration: 10, content: "1樓檔案教室集合、影片欣賞", staff: txtFacilitator, location: "1樓檔案教室" });
-      currentBasis.setMinutes(currentBasis.getMinutes() + 10);
-      items.push({ startTime: formatHM(currentBasis), duration: 30, content: "展廳介紹（檔案大廳、常設展廳、檔案FUN體驗）", staff: txtGuide, location: "2樓展廳" });
-      currentBasis.setMinutes(currentBasis.getMinutes() + 30);
-      items.push({ startTime: formatHM(currentBasis), duration: 30, content: "元宇宙沉浸式體驗、發放學習單", staff: "", location: "2樓展廳" });
-      currentBasis.setMinutes(currentBasis.getMinutes() + 30);
-      items.push({ startTime: formatHM(currentBasis), duration: 20, content: "學習單闖關", staff: "", location: "2樓展廳" });
-      currentBasis.setMinutes(currentBasis.getMinutes() + 20);
-      items.push({ startTime: formatHM(currentBasis), duration: 10, content: "回檔案教室完成學習單、合影\n*不含學習單闖關約60分鐘", staff: txtFacilitator, location: "1樓檔案教室" });
-    }
-    return items;
-  }
+  // === 1小時方案：2026.12.16 附件版本 ===
+  if (isOneHourPlan_(plan)) return generateSchooltripSchedule_(info, staff, ageLevelConfig);
 
   // === 2/3小時方案邏輯 ===
   let startHour = 10, startMin = 0;
@@ -409,7 +437,13 @@ function formatHM(date) {
 }
 
 // ===== 5. 執行動作 (Main Actions) =====
-function runBackendActionAPI(action, orderId, isTestMode) {
+function runBackendActionAPI(action, orderId, isTestMode, expectedAge) {
+  const sourceRow = getSourceDataByKey(orderId);
+  if (!sourceRow) throw new Error("找不到單號：" + orderId);
+  if (isOneHourPlan_(sourceRow[14])) {
+    if (action === 'notifyUser') return sendSchooltripAcceptance_(sourceRow, isTestMode);
+    if (action === 'sendPDF') return exportAndSendSchooltripPDF_(orderId, sourceRow, isTestMode, expectedAge);
+  }
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   const mainSheet = spreadsheet.getSheetByName(CONFIG.mainSheetName);
   
@@ -429,6 +463,7 @@ function runBackendActionAPI(action, orderId, isTestMode) {
 
 // ===== 6. 其他儲存與取消 API =====
 function saveOrderDataAPI(form) {
+  let lock = null;
   try {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
     if (!CACHE.targetSheet) CACHE.targetSheet = spreadsheet.getSheetByName(CONFIG.targetSheetName);
@@ -436,9 +471,16 @@ function saveOrderDataAPI(form) {
     const orderId = form.orderId;
     const updates = [];
 
-    updates.push({ columnIndex: 0, value: form.lecturers[0] });
-    updates.push({ columnIndex: 1, value: form.lecturers[1] });
-    updates.push({ columnIndex: 2, value: form.lecturers[2] });
+    const sourceRow = getSourceDataByKey(orderId);
+    if (!sourceRow) throw new Error("找不到單號");
+    // 一小時專屬頁面未送 lecturers；保留歷史 C:E，不能因欄位移除而清空。
+    if (Array.isArray(form.lecturers) && form.lecturers.length === 3) {
+      updates.push({ columnIndex: 0, value: form.lecturers[0] });
+      updates.push({ columnIndex: 1, value: form.lecturers[1] });
+      updates.push({ columnIndex: 2, value: form.lecturers[2] });
+    } else if (!isOneHourPlan_(sourceRow[14])) {
+      throw new Error("缺少講座人員配置");
+    }
     updates.push({ columnIndex: 3, value: form.guides[0] });
     updates.push({ columnIndex: 4, value: form.guides[1] });
     updates.push({ columnIndex: 5, value: form.guides[2] });
@@ -449,21 +491,40 @@ function saveOrderDataAPI(form) {
     updates.push({ columnIndex: 10, value: form.checked });
     updates.push({ columnIndex: 11, value: form.note });
 
-    batchWriteToWorkArrangement(orderId, updates);
-    
-    // 寫入 1小時方案 的年齡層選項 (AD欄)
-    if (form.ageLevelConfig !== undefined) {
-       const row = findMatchingRow(orderId);
-       if (row !== -1) {
-          CACHE.targetSheet.getRange(row, 30).setValue(form.ageLevelConfig);
-       }
+    let ageState = null;
+    let ageRow = null;
+    let nextAge = null;
+    let replacement = null;
+    if (isOneHourPlan_(sourceRow[14]) && form.ageLevelConfig !== undefined) {
+      lock = LockService.getScriptLock(); lock.waitLock(30000);
+      ageRow = findMatchingRow(orderId);
+      if (ageRow === -1) throw new Error("找不到單號");
+      const raw = CACHE.targetSheet.getRange(ageRow, 28).getValue();
+      const oldAge = normalizeSchooltripAge_(CACHE.targetSheet.getRange(ageRow, 30).getValue());
+      if (form.expectedAge !== undefined && normalizeSchooltripAge_(form.expectedAge) !== oldAge) throw new Error("年齡層已被其他操作變更，請重新載入案件。");
+      if (!['低年級','中高年級','中、高年級'].includes(form.ageLevelConfig)) throw new Error("年齡層設定無效");
+      nextAge = normalizeSchooltripAge_(form.ageLevelConfig);
+      const oldState = inspectSchooltripSchedule_(raw, oldAge);
+      const requiresChoice = oldState.hasSaved && (oldAge !== nextAge || schooltripNeedsReview_(oldState));
+      if (requiresChoice) {
+        if (form.scheduleAgeAction === 'reset') replacement = '';
+        else if (form.scheduleAgeAction === 'keep' && oldState.rows) replacement = JSON.stringify(markSchooltripScheduleAge_(oldState.rows, nextAge));
+        else throw new Error("既有程序表需要確認，請重新載入案件並選擇重新產生或保留行程。");
+      }
+      ageState = schooltripScheduleState_(inspectSchooltripSchedule_(replacement === null ? raw : replacement, nextAge));
     }
-    
+    // 一小時案件的確認在任何資料寫入之前進行。
+    batchWriteToWorkArrangement(orderId, updates);
+    if (ageRow !== null) {
+      if (replacement !== null) CACHE.targetSheet.getRange(ageRow, 28).setValue(replacement);
+      CACHE.targetSheet.getRange(ageRow, 30).setValue(nextAge);
+      SpreadsheetApp.flush();
+    }
     const newStats = getStaffStatistics();
-    return { success: true, message: "✅ 儲存成功！", newStats: newStats };
+    return { success: true, message: "✅ 儲存成功！", newStats: newStats, scheduleAgeState: ageState };
   } catch (e) {
     throw new Error("儲存失敗：" + e.message);
-  }
+  } finally { if (lock) lock.releaseLock(); }
 }
 
 function setOrderCancellationAPI(orderId, isCancelled) {

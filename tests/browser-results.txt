@@ -1,0 +1,35 @@
+PASS index.html initial dropdown filter
+PASS index.html calendar filter excludes cancelled
+PASS index.html preserves month/list time formatting
+PASS index.html calendar opens correct detail and shows note
+PASS main toggle shows all
+PASS main toggled 1h age read
+PASS main hides 1h and clears its selected details
+PASS main saves general lecture roles, not AD
+PASS index.html opens schedule with explicit ID
+PASS index.html sends proper action
+PASS index.html no browser JS exceptions
+PASS index_schooltrip.html initial dropdown filter
+PASS index_schooltrip.html calendar filter excludes cancelled
+PASS index_schooltrip.html preserves month/list time formatting
+PASS index_schooltrip.html calendar opens correct detail and shows note
+PASS schooltrip lecturer controls removed
+PASS schooltrip age configuration retained
+PASS schooltrip saves only guide/facilitator and AD
+PASS V1.0.3 lecturer rotation sidebar remains removed
+PASS schooltrip logo retained
+PASS unsaved age blocks schedule and PDF
+PASS cancel age dialog performs no write
+PASS explicit keep passed to backend after fresh query
+PASS explicit regenerate passed to backend
+PASS schooltrip cancelled order can restore
+PASS index_schooltrip.html opens schedule with explicit ID
+PASS index_schooltrip.html sends proper action
+PASS index_schooltrip.html no browser JS exceptions
+PASS schedule one-hour title renders
+PASS schedule note renders
+PASS schedule rows display
+PASS schedule shows no lecturer quick tag for 1h
+PASS editor displays mismatch warning
+PASS editor passes age and explicit review confirmation
+PASS schedule no browser JS exceptions

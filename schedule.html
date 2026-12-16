@@ -94,7 +94,7 @@
 
     <div class="col-lg-7">
       <div class="paper-preview">
-        <div class="paper-title">
+        <div class="paper-title" id="paperTitle">
           國家發展委員會檔案管理局<br>
           開箱檔案館–到館學習<br>
           程序表
@@ -133,6 +133,7 @@
           </thead>
           <tbody id="previewBody"></tbody>
         </table>
+        <div id="schooltripNote" class="mt-3" style="white-space: pre-wrap;"></div>
       </div>
     </div>
   </div>
@@ -147,7 +148,7 @@
 
   window.onload = function() {
     const urlParams = new URLSearchParams(window.location.search);
-    let oid = urlParams.get('orderId');
+    let oid = urlParams.get('orderId') || <?!= JSON.stringify(typeof requestedOrderId === 'undefined' ? '' : requestedOrderId).replace(/</g, '\\u003c') ?>;
 
     if (oid) {
       currentOrderId = oid;
@@ -174,6 +175,10 @@
     if (!res.success) { Swal.fire('錯誤', res.error, 'error'); return; }
 
     globalInfo = res.info;
+    if (globalInfo.isOneHour) {
+      document.getElementById("paperTitle").innerText = "開箱檔案館–到館學習\n檔案素養教育 1 小時方案 / 適合國小至高中\n程序表";
+      document.getElementById("schooltripNote").innerText = globalInfo.scheduleNote || "";
+    }
     globalStaff = res.staff;
     currentSchedule = res.schedule;
     
@@ -185,6 +190,10 @@
     renderEditor();
     renderPreview();
     Swal.close();
+    const state = globalInfo.scheduleAgeState;
+    if (globalInfo.isOneHour && state && ['unknown','mismatch','invalid'].includes(state.status)) {
+      Swal.fire({title:'程序表年齡層待確認', text:'目前配置：' + state.age + '。' + (state.savedAge ? '原程序：' + state.savedAge + '。' : '原程序的年齡層無法確認。') + (state.status === 'invalid' ? '既有資料格式異常，目前預覽為預設程序，原資料尚未覆寫。' : '目前保留既有行程。') + '可按「還原預設值」重新產生，或確認內容後儲存。未確認前不得寄送工作通知。', icon:'warning'});
+    }
   }
 
   function renderStaffTags() {
@@ -247,6 +256,7 @@
     }
     document.getElementById('view_unit').innerText = unitDisplay;
     document.getElementById('view_plan').innerText = globalInfo.plan;
+    if (globalInfo.isOneHour) document.getElementById('schooltripNote').innerText = currentSchedule.some(item => String(item.content || '').includes('學習單闖關約60分鐘')) ? '' : (globalInfo.scheduleNote || '');
 
     if(currentSchedule.length > 0) {
        const start = currentSchedule[0].startTime;
@@ -375,12 +385,22 @@
     }).then((result) => {
       if (result.isConfirmed) {
         showLoading();
-        google.script.run.withSuccessHandler(() => { location.reload(); }).saveScheduleEditorDataAPI(currentOrderId, []);
+        google.script.run.withSuccessHandler(res => { if(res.success) location.reload(); else Swal.fire('失敗', res.error, 'error'); }).withFailureHandler(err => Swal.fire('失敗',err.message,'error')).saveScheduleEditorDataAPI(currentOrderId, [], globalInfo.ageLevelConfig || '低年級', true);
       }
     });
   }
 
-  function saveSchedule() {
+  async function saveSchedule() {
+    let reviewConfirmed = false;
+    if (globalInfo.isOneHour) {
+      if (!currentSchedule.length) { Swal.fire('程序表為空','請新增行程或使用還原預設值。','warning'); return; }
+      const state = globalInfo.scheduleAgeState;
+      if (state && ['unknown','mismatch','invalid'].includes(state.status)) {
+        const result = await Swal.fire({title:'確認程序表適用目前年齡層？', text:'目前年齡層：' + state.age + '。確認後將以目前編輯內容儲存，並解除寄送限制。', icon:'warning', showCancelButton:true, confirmButtonText:'確認並儲存', cancelButtonText:'取消'});
+        if (!result.isConfirmed) return;
+        reviewConfirmed = true;
+      }
+    }
     showLoading();
     google.script.run.withSuccessHandler(res => {
       if(res.success) {
@@ -392,7 +412,7 @@
       } else {
         Swal.fire('失敗', res.error, 'error');
       }
-    }).saveScheduleEditorDataAPI(currentOrderId, currentSchedule);
+    }).withFailureHandler(err => Swal.fire('失敗',err.message,'error')).saveScheduleEditorDataAPI(currentOrderId, currentSchedule, globalInfo.ageLevelConfig || '低年級', reviewConfirmed);
   }
 
   function tryCloseWindow() {
