@@ -62,7 +62,7 @@ function schooltripAgeLabel_(ageLevelConfig) {
 
 function schooltripNote_(ageLevelConfig) {
   return normalizeSchooltripAge_(ageLevelConfig) === '中高年級'
-    ? '*不含學習單闖關約60分鐘' : '*含學習單闖關約60分鐘';
+    ? '' : '*含學習單闖關約60分鐘';
 }
 
 function schooltripStart_(time) {
