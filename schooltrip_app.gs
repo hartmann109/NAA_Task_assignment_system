@@ -2,7 +2,7 @@
 // 不新增試算表欄位；O=方案、Q=預約時段、AB=行程 JSON、AD=年齡層。
 const SCHOOLTRIP_CONTACT_ = Object.freeze({
   primary: '930987@archives.gov.tw',
-  secondary: 'nddeng@archives.gov.tw',
+  secondary: 'nddeng@ms2.archives.gov.tw',
   test: 'htm109@gmail.com',
   supervisors: ['hcsun@archives.gov.tw', 'yhwei@archives.gov.tw', 'sihung@archives.gov.tw', 'ychung@archives.gov.tw']
 });
@@ -101,7 +101,7 @@ function sendSchooltripAcceptance_(sourceRow, isTestMode) {
   const subject = (test ? '（測試信，請勿理會）' : '') + '檔案素養教育 開箱檔案館–（1小時方案） 系統已受理（待審核，尚未完成報名），請靜候承辦人通知說明';
   const body = `您好！您的「開箱檔案館–到館學習（1小時方案）」申請案已受理。案件仍在處理中，本局將依申請提出順序及各時段受理情形，安排並告知申請結果，感謝您的耐心等候。
 
-承辦人　鄧念敦敬上 E-mail：930987@archives.gov.tw、nddeng@archives.gov.tw
+承辦人　鄧念敦敬上 E-mail：930987@archives.gov.tw、nddeng@ms2.archives.gov.tw
 
 國家發展委員會檔案管理局
 研究助理 鄧念敦
